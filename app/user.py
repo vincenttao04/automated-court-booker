@@ -60,7 +60,7 @@ def fetch_user_detail(session: requests.Session, field: str) -> None:
     # Check if fetch user detail was successful
     check_status(data, "FETCH USER DETAIL")
 
-    print(f"{field}: {data['data'].get(field)}")
+    print(f"{field}: {data['data'].get(field)}\n")
 
 
 def login() -> requests.Session:
@@ -98,7 +98,6 @@ def login() -> requests.Session:
 
     print(f"login successful: {user_number}")
     fetch_user_detail(session, "credit_balance")
-    print()
 
     return session
 

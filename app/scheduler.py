@@ -43,8 +43,7 @@ def resolve_target() -> datetime | None:
         print(f"[error] wait time exceeds {MAX_WAIT_SECONDS} seconds\n")
         return None
 
-    print("time until target:", str(wait_time))
-    print()
+    print("time until target:", str(wait_time), "\n")
     return run_at
 
 

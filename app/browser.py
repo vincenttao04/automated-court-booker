@@ -33,6 +33,7 @@ LOGIN_URL = os.getenv("LOGIN_URL")
 LOGIN_API = os.getenv("LOGIN_API")
 SCHEDULE_URL = os.getenv("SCHEDULE_URL")
 BOOKING_API = os.getenv("BOOKING_API")
+PAYMENT_API = os.getenv("PAYMENT_API")
 CHROME_PROFILE_PATH = os.getenv("CHROME_PROFILE_PATH")
 
 _cached_user_agent: str | None = None
@@ -176,7 +177,7 @@ async def _playwright_login(
         await human_pause(1.0, 1.6)
 
         # Capture the login API response
-        print("browser: submitting login")
+        print("browser: submitting login\n")
         async with page.expect_response(
             lambda r: r.url == LOGIN_API and r.request.method == "POST",
         ) as response_info:
@@ -187,9 +188,6 @@ async def _playwright_login(
 
     except PlaywrightTimeoutError as e:
         raise RuntimeError(f"PLAYWRIGHT LOGIN FAILED: timed out - {e}")
-
-    finally:
-        print()
 
     if not login_response_data:
         raise RuntimeError("PLAYWRIGHT LOGIN FAILED: no API response captured")
@@ -207,9 +205,14 @@ def browser_login(user_number: str, user_password: str) -> dict:
 async def _playwright_book_court(
     booking_info: BookingInformation, user_agent: str, target: datetime | None
 ) -> str:
-    if not BOOKING_API or not SCHEDULE_URL or not CHROME_PROFILE_PATH:
+    if (
+        not BOOKING_API
+        or not PAYMENT_API
+        or not SCHEDULE_URL
+        or not CHROME_PROFILE_PATH
+    ):
         raise RuntimeError(
-            "PLAYWRIGHT BOOK COURT FAILED: missing env variable(s) - BOOKING_API, SCHEDULE_URL and/or CHROME_PROFILE_PATH"
+            "PLAYWRIGHT BOOK COURT FAILED: missing env variable(s) - BOOKING_API, PAYMENT_API, SCHEDULE_URL and/or CHROME_PROFILE_PATH"
         )
 
     # Hold off loading so the page and minted reCAPTCHA token stay fresh
@@ -259,32 +262,35 @@ async def _playwright_book_court(
         await page.wait_for_selector('button:has-text("Pay Now")', timeout=30_000)
         await human_pause(0.2, 0.35)
 
-        await page.click('button:has-text("Pay Now")')
+        # Pay Now calls the payment API, which returns the payment page HTML that
+        # holds the signed URL; read it from that response instead of the page
+        async with page.expect_response(
+            lambda r: r.url.startswith(PAYMENT_API) and r.request.method == "GET",
+        ) as payment_info:
+            await page.click('button:has-text("Pay Now")')
 
-        await page.wait_for_load_state("networkidle")
-        await human_pause(0.2, 0.35)
+        payment_response = await payment_info.value
+        payment_body = await payment_response.text()
 
-        payment_page_html = await page.content()
-
-        # Extract signed URL from HTML
-        match = re.search(
-            r'data-url="([^"]+)"', payment_page_html
-        )  ## TODO: print the whole html? signed payment url not working?
+        # Extract signed URL from the payment API response
+        match = re.search(r'data-url="([^"]+)"', payment_body)
         if not match:
+            # On failure the API returns JSON with a message instead of HTML
+            try:
+                message = json.loads(payment_body).get("message")
+            except (ValueError, AttributeError):
+                message = None
             raise RuntimeError(
-                "COURT PAYMENT FAILED: could not find signed payment URL"
+                f"COURT PAYMENT FAILED: {message or 'could not find signed payment URL'} (HTTP {payment_response.status})"
             )
 
         signed_payment_url = match.group(1).replace("&amp;", "&")
-        print("browser: payment url retrieved")
+        print("browser: payment url retrieved\n")
         return signed_payment_url
 
     except PlaywrightTimeoutError as e:
         error = RuntimeError if continue_clicked else BookingFailedError
         raise error(f"PLAYWRIGHT BOOK COURT FAILED: timed out - {e}")
-
-    finally:
-        print()
 
 
 def browser_book_court(
