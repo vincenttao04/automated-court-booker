@@ -131,6 +131,13 @@ def test_earliest_returns_none_when_time_filter_leaves_no_slots(make_courts):
     assert identify_earliest_courts(courts, TEST_DATE, TEST_PRICE) is None
 
 
+@pytest.mark.parametrize(
+    "identify", [identify_earliest_courts, identify_longest_courts]
+)
+def test_returns_none_when_location_has_no_courts(identify):
+    assert identify({}, TEST_DATE, TEST_PRICE) is None
+
+
 # ---------- identify_courts ----------
 
 

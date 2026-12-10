@@ -93,7 +93,13 @@ def identify_earliest_courts(
     data: dict, date: str, price: int
 ) -> BookingInformation | None:
     search_index = 0
-    max_slots = len(next(iter(data.values()))["timetable"])
+
+    if not data:
+        return None
+
+    # Every court has the same number of slots, so use the first one's timetable length
+    first_court = next(iter(data.values()))
+    max_slots = len(first_court["timetable"])
 
     while search_index < max_slots:
         found_available = False
