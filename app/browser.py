@@ -24,7 +24,7 @@ from playwright.async_api import (
 # Local Application Imports
 from app.constants import NZ_TZ, PREWARM_LEAD_SECONDS
 from app.models import BookingInformation
-from app.utils import check_status
+from app.utils import BookingFailedError, check_status
 
 if not os.getenv("AWS_LAMBDA_FUNCTION_NAME"):
     load_dotenv()
@@ -218,6 +218,9 @@ async def _playwright_book_court(
 
     page = await _get_page(user_agent)
 
+    # Once Continue is clicked a booking may exist, so later failures are not retryable
+    continue_clicked = False
+
     try:
         # Build booking info page URL
         encoded_data = urllib.parse.quote(
@@ -243,12 +246,13 @@ async def _playwright_book_court(
         async with page.expect_response(
             lambda r: r.url == BOOKING_API and r.request.method == "POST",
         ) as response_info:
+            continue_clicked = True
             await page.click('button:has-text("Continue")')
 
         response = await response_info.value
         data = await response.json()
 
-        check_status(data, "CREATE BOOKING")
+        check_status(data, "CREATE BOOKING", BookingFailedError)
 
         # Navigate to the payment page and click the "Pay Now" button
         print("browser: proceeding to payment")
@@ -276,7 +280,8 @@ async def _playwright_book_court(
         return signed_payment_url
 
     except PlaywrightTimeoutError as e:
-        raise RuntimeError(f"PLAYWRIGHT BOOK COURT FAILED: timed out - {e}")
+        error = RuntimeError if continue_clicked else BookingFailedError
+        raise error(f"PLAYWRIGHT BOOK COURT FAILED: timed out - {e}")
 
     finally:
         print()

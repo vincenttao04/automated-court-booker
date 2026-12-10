@@ -10,9 +10,9 @@ from dotenv import load_dotenv
 
 # Local Application Imports
 from app.browser import browser_book_court
-from app.constants import Priority
+from app.constants import MAX_CONSECUTIVE_FAILURES, Priority
 from app.models import BookingCriteria, BookingInformation
-from app.utils import check_status
+from app.utils import BookingFailedError, check_status
 
 if not os.getenv("AWS_LAMBDA_FUNCTION_NAME"):
     load_dotenv()
@@ -242,15 +242,28 @@ def book_all_available(
     target: datetime | None,
 ):
     count = 1
+    failures = 0
     while booking_info is not None:
         try:
-            signed_payment_url = book_court(booking_info, target)
-            pay_court(session, signed_payment_url, count)
+            try:
+                signed_payment_url = book_court(booking_info, target)
+            except BookingFailedError as e:
+                # No booking was created, so refetch the schedule and try the next court
+                failures += 1
+                print(f"Error: {e}")
+                if failures >= MAX_CONSECUTIVE_FAILURES:
+                    print(f"stopping after {failures} failed bookings in a row\n")
+                    break
+                print("retrying with the next available court\n")
+            else:
+                failures = 0
+                pay_court(session, signed_payment_url, count)
+                count += 1
+
             schedule = get_court_schedule(session, criteria)
             booking_info = identify_courts(schedule, criteria)
 
             target = None  # only first booking waits; later cycles fire immediately
-            count += 1
 
         except RuntimeError as e:
             print(f"Error: {e}")
