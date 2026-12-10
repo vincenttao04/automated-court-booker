@@ -44,6 +44,7 @@ def resolve_target() -> datetime | None:
         return None
 
     print("time until target:", str(wait_time))
+    print()
     return run_at
 
 
