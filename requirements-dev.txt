@@ -8,5 +8,6 @@ packaging==25.0
 pluggy==1.6.0
 Pygments==2.19.2
 pytest==8.4.2
+types-requests==2.32.4.20260324
 tzdata==2025.2
 urllib3==2.5.0
