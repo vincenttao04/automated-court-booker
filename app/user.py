@@ -2,10 +2,10 @@
 import os
 import time
 
-import requests
-
 # Third-Party Libraries
+import requests
 from dotenv import load_dotenv
+from playwright.async_api import Error as PlaywrightError
 from requests.adapters import HTTPAdapter
 
 # Local Application Imports
@@ -79,7 +79,7 @@ def login() -> requests.Session:
         try:
             data = browser_login(user_number, user_password)
             break
-        except Exception as e:
+        except (RuntimeError, ValueError, PlaywrightError) as e:
             print(f"login attempt {attempt} failed: {e}")
             print()
             if attempt == 2:

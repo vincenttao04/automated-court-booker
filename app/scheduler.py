@@ -54,7 +54,7 @@ def fetch_criteria() -> BookingCriteria | None:
     if schedule is None:
         raise RuntimeError("LOAD CONFIG FAILED: missing 'schedule' key in config")
 
-    # Fetch user's booking preferences, add 1 day buffer
+    # Fetch user's booking preferences for the date being booked
     now = datetime.now(NZ_TZ)
     day = (
         (now + timedelta(weeks=WEEKS_IN_ADVANCE, days=DAYS_IN_ADVANCE))

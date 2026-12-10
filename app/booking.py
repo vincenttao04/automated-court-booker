@@ -3,9 +3,8 @@ import os
 import re
 from datetime import datetime
 
-import requests
-
 # Third-Party Libraries
+import requests
 from dotenv import load_dotenv
 
 # Local Application Imports
@@ -127,12 +126,12 @@ def identify_earliest_courts(
         current_length = 0
         court_name = court_info["court"][
             "name"
-        ]  # note court_id and court_name mistmatch for corinthian_drive
+        ]  # note court_id and court_name mismatch for corinthian_drive
 
         start_time = timetable[search_index]["start_time"]
         end_time = start_time
 
-        # Count contiguous availability from the start of the timetable
+        # Count contiguous availability from the earliest available slot
         for slot in timetable[search_index:]:
             if slot["status"] != "Available":
                 break
@@ -169,7 +168,7 @@ def identify_longest_courts(
         current_start = ""
         court_name = court_info["court"][
             "name"
-        ]  # note court_id and court_name mistmatch for corinthian_drive
+        ]  # note court_id and court_name mismatch for corinthian_drive
 
         for slot in court_info["timetable"]:
             if slot["status"] == "Available":
@@ -212,9 +211,7 @@ PRIORITY_HANDLER = {
 
 def book_court(booking_info: BookingInformation, target: datetime | None) -> str:
     # Book court with browser automation
-    return browser_book_court(
-        booking_info, target
-    )  # returns user_id and booking_id as integers
+    return browser_book_court(booking_info, target)  # returns the signed payment URL
 
 
 def pay_court(session: requests.Session, signed_payment_url: str, count: int) -> None:

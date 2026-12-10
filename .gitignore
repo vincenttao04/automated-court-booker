@@ -24,8 +24,5 @@ Thumbs.db
 # Chrome profile (contains real browsing data)
 chrome_profile/
 
-# 
-browser_state.json
-
 # Personal Claude Code Settings
 .claude/settings.json
