@@ -26,8 +26,7 @@ from app.constants import NZ_TZ, PREWARM_LEAD_SECONDS
 from app.models import BookingInformation
 from app.utils import BookingFailedError, check_status
 
-if not os.getenv("AWS_LAMBDA_FUNCTION_NAME"):
-    load_dotenv()
+load_dotenv()
 
 LOGIN_URL = os.getenv("LOGIN_URL")
 LOGIN_API = os.getenv("LOGIN_API")

@@ -10,7 +10,7 @@ from app.scheduler import fetch_criteria, resolve_target
 from app.user import create_session, login, logout
 
 # Helper function: override the built-in print function to include timestamps for better logging
-# Useful for Windows Task Scheduler, does not auto timestamp execution output like AWS Lambda's CloudWatch Logs
+# Useful for Windows Task Scheduler, which does not timestamp execution output
 _original_print = print
 
 

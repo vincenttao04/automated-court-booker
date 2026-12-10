@@ -14,8 +14,7 @@ from app.constants import MAX_CONSECUTIVE_FAILURES, Priority
 from app.models import BookingCriteria, BookingInformation
 from app.utils import BookingFailedError, check_status
 
-if not os.getenv("AWS_LAMBDA_FUNCTION_NAME"):
-    load_dotenv()
+load_dotenv()
 
 
 # Helper function: clean and filter court schedule data based on booking criteria

@@ -25,8 +25,6 @@ Thumbs.db
 chrome_profile/
 
 # 
-package/
-lambda.zip
 browser_state.json
 
 # Personal Claude Code Settings
