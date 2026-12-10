@@ -1,11 +1,11 @@
 # Standard Library
 import os
 import time
-from datetime import datetime
+
+import requests
 
 # Third-Party Libraries
 from dotenv import load_dotenv
-import requests
 from requests.adapters import HTTPAdapter
 
 # Local Application Imports
@@ -61,7 +61,6 @@ def fetch_user_detail(session: requests.Session, field: str) -> None:
     check_status(data, "FETCH USER DETAIL")
 
     print(f"{field}: {data['data'].get(field)}")
-    return
 
 
 def login() -> requests.Session:
@@ -83,7 +82,7 @@ def login() -> requests.Session:
             break
         except Exception as e:
             print(f"login attempt {attempt} failed: {e}")
-            print("")
+            print()
             if attempt == 2:
                 raise RuntimeError(f"LOGIN FAILED after 2 attempts: {e}")
 
@@ -99,7 +98,7 @@ def login() -> requests.Session:
 
     print(f"login successful: {user_number}")
     fetch_user_detail(session, "credit_balance")
-    print("")
+    print()
 
     return session
 
@@ -130,4 +129,3 @@ def logout(session: requests.Session) -> None:
     check_status(data, "LOGOUT")
 
     print(f"logout successful: {os.getenv('USER_NUMBER')}\n")
-    return

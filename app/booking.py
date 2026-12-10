@@ -3,9 +3,10 @@ import os
 import re
 from datetime import datetime
 
+import requests
+
 # Third-Party Libraries
 from dotenv import load_dotenv
-import requests
 
 # Local Application Imports
 from app.browser import browser_book_court

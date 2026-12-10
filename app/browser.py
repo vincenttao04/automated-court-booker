@@ -1,18 +1,20 @@
 # Standard Library
 import asyncio
-from datetime import datetime, timedelta
 import json
 import os
 import random
 import re
 import urllib.parse
 from dataclasses import asdict
+from datetime import datetime, timedelta
 
 # Third-Party Libraries
 from dotenv import load_dotenv
 from playwright.async_api import (
-    async_playwright,
     Locator,
+    async_playwright,
+)
+from playwright.async_api import (
     TimeoutError as PlaywrightTimeoutError,
 )
 
@@ -139,7 +141,7 @@ async def _playwright_login(
 
         finally:
             await context.close()
-            print("")
+            print()
 
     if not login_response_data:
         raise RuntimeError("PLAYWRIGHT LOGIN FAILED: no API response captured")
@@ -226,7 +228,9 @@ async def _playwright_book_court(
             payment_page_html = await page.content()
 
             # Extract signed URL from HTML
-            match = re.search(r'data-url="([^"]+)"', payment_page_html)
+            match = re.search(
+                r'data-url="([^"]+)"', payment_page_html
+            )  ## TODO: print the whole html? signed payment url not working?
             if not match:
                 raise RuntimeError(
                     "COURT PAYMENT FAILED: could not find signed payment URL"
@@ -241,7 +245,7 @@ async def _playwright_book_court(
 
         finally:
             await context.close()
-            print("")
+            print()
 
 
 def browser_book_court(

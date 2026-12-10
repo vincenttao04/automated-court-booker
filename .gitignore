@@ -17,6 +17,9 @@ logs/
 # OS-specific files
 .DS_Store
 Thumbs.db
+.vscode/
+.idea/
+
 
 # Chrome profile (contains real browsing data)
 chrome_profile/
@@ -25,3 +28,6 @@ chrome_profile/
 package/
 lambda.zip
 browser_state.json
+
+# Personal Claude Code Settings
+.claude/settings.json

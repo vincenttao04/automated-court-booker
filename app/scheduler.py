@@ -4,17 +4,17 @@ from datetime import datetime, timedelta
 # Local Application Imports
 from app.config_loader import load_config
 from app.constants import (
+    DAYS_IN_ADVANCE,
     DEFAULT_END,
     DEFAULT_LOCATION,
     DEFAULT_PRIORITY,
     DEFAULT_START,
-    Location,
+    MAX_WAIT_SECONDS,
     NZ_TZ,
-    Priority,
     TARGET_TIME,
     WEEKS_IN_ADVANCE,
-    DAYS_IN_ADVANCE,
-    MAX_WAIT_SECONDS,
+    Location,
+    Priority,
 )
 from app.models import BookingCriteria
 
