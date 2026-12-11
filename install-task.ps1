@@ -27,8 +27,9 @@ $trigger.StartBoundary = (Get-Date "23:58").ToString("yyyy-MM-ddTHH:mm:ss")
 # Run run_booker.bat from the app folder, so .env and config.json are found
 $action = New-ScheduledTaskAction -Execute "`"$script`"" -WorkingDirectory $appDir
 
-# Wake the computer to run, and allow running on battery
-$settings = New-ScheduledTaskSettingsSet -WakeToRun -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+# Wake the computer to run, allow running on battery, and stop the task if it runs longer than 1 hour
+$settings = New-ScheduledTaskSettingsSet -WakeToRun -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+    -ExecutionTimeLimit (New-TimeSpan -Hours 1)
 
 # Run as the current user; they must be signed in (a locked screen or sleep is fine)
 $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive
