@@ -34,6 +34,9 @@ _README last updated on December 11th, 2026
   - [2. Scheduling the Task](#2-scheduling-the-task)
     - [Task Configuration](#task-configuration)
   - [3. Verifying the Deployment](#3-verifying-the-deployment)
+  - [4. Packaging for Another Computer](#4-packaging-for-another-computer)
+    - [Building the Package](#building-the-package)
+    - [Setting Up the Other Computer](#setting-up-the-other-computer)
 - [Troubleshooting](#troubleshooting)
   - [Common Issues](#common-issues)
   - [Task Scheduler](#task-scheduler)
@@ -84,7 +87,8 @@ _README last updated on December 11th, 2026
 ### Deployment
 
 - **Windows Task Scheduler** — Local scheduled execution for autonomous, unattended bookings
-- **Batch script (`run_booker.bat`)** — Runs the application from the virtual environment and logs output to `logs/run.log`
+- **Batch script (`run_booker.bat`)** — Runs the packaged application or the application from the virtual environment, and logs output to `logs/run.log`
+- **PyInstaller** — Packages the application into a standalone `court-booker.exe` for other Windows computers
 
 ### Development & Tooling
 
@@ -129,7 +133,7 @@ When deployed with Windows Task Scheduler, the execution follows this automated 
 
 1. **Task Scheduler Trigger**: Windows Task Scheduler starts the task at the designated time (e.g., 23:58 NZ time)
 2. **Batch Script**: The task runs `run_booker.bat`, which switches to the project directory
-3. **Environment Setup**: The script runs the project's virtual environment Python, and the application loads environment variables from `.env`
+3. **Environment Setup**: The script runs the packaged `court-booker.exe` if present, otherwise the project's virtual environment Python, and the application loads environment variables from `.env`
 4. **Main Function Runs**: Executes the complete booking workflow (steps 1-12 from [Local Execution Flow](#local-execution-flow))
 5. **Logs Saved**: Execution output is timestamped and appended to `logs/run.log` for monitoring
 
@@ -162,7 +166,9 @@ automated-court-booker/
 │
 ├── chrome_profile/           # Chrome profile used by Playwright (not committed)
 ├── logs/                     # Windows Task Scheduler run logs (not committed)
+├── build-exe.ps1             # Packages the app into a standalone .exe
 ├── config.json               # Booking preferences
+├── install-task.ps1          # Creates the Windows Task Scheduler task
 ├── main.py                   # Main application entry point
 ├── pytest.ini                # Pytest configuration
 ├── requirements.txt          # Production dependencies
@@ -213,7 +219,7 @@ automated-court-booker/
 3. **Install dependencies**
 
    ```bash
-   # For local development (includes pytest)
+   # For local development (includes pytest and PyInstaller)
    pip install -r requirements-dev.txt
 
    # For production deployment (Windows Task Scheduler)
@@ -326,11 +332,11 @@ AWS Lambda is no longer used, as the booking system's reCAPTCHA v3 checks fail f
 
 `run_booker.bat` is provided to run the application from Windows Task Scheduler. It:
 
-1. Switches to the project directory
-2. Runs `main.py` using the virtual environment's Python (`venv\Scripts\python.exe`)
+1. Switches to the project directory and creates `logs/` if it does not exist
+2. Runs `court-booker.exe` if present (see [4. Packaging for Another Computer](#4-packaging-for-another-computer)), otherwise runs `main.py` using the virtual environment's Python (`venv\Scripts\python.exe`)
 3. Appends all output to `logs/run.log`
 
-Ensure the virtual environment is set up and the `logs/` directory exists before scheduling the task.
+Ensure the virtual environment is set up before scheduling the task.
 
 ### 2. Scheduling the Task
 
@@ -341,7 +347,7 @@ The batch script is triggered automatically using **Windows Task Scheduler**.
 1. Open **Task Scheduler → Create Task**
 2. Configure the task:
    - **Name**: `automated-court-booker` (or your preferred name)
-   - **Trigger**: Daily at 23:58
+   - **Trigger**: Daily at 23:58, with **Synchronize across time zones** unticked (otherwise the task shifts by an hour when daylight saving changes)
    - **Action**: Start a program → `run_booker.bat` in the project root
    - **Conditions**: Tick **Wake the computer to run this task**; untick **Start the task only if the computer is on AC power** if it may run on battery
 
@@ -414,6 +420,39 @@ To verify the deployment:
 [2026-09-27 00:00:17.812] ================ FINISH ================
 ```
 
+### 4. Packaging for Another Computer
+
+The application can be packaged into a standalone `court-booker.exe` using PyInstaller, so it can run on another Windows computer without installing Python or any dependencies. The other computer only needs Google Chrome.
+
+#### Building the Package
+
+On the development machine, with `requirements-dev.txt` installed:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File build-exe.ps1
+```
+
+This creates `dist/court-booker.zip` (and the same folder unzipped at `dist/court-booker/`), containing:
+
+- `court-booker.exe` and `_internal/` — the application, with Python and all dependencies bundled
+- `run_booker.bat` — runs `court-booker.exe` and logs output to `logs/run.log`
+- `install-task.ps1` — creates the Windows Task Scheduler task
+- `config.json` and `.env.example`
+
+Each build replaces the existing `build/` and `dist/` directories. Rebuild and resend the zip after any code or `config.json` change.
+
+#### Setting Up the Other Computer
+
+1. Unzip `court-booker.zip` (e.g. to `C:\court-booker\`)
+2. Copy `.env.example` to `.env` and add the account credentials
+3. Set `CHROME_PROFILE_PATH` in `.env` to either:
+   - a copy of that computer's own Chrome profile (copied while Chrome is closed), or
+   - a new folder (e.g. `"chrome_profile"`), created on the first run
+4. Right-click `install-task.ps1` → **Run with PowerShell** to create the task (daily at 23:58, wakes the computer, allowed on battery)
+5. Verify the deployment using Option 2 from [3. Verifying the Deployment](#3-verifying-the-deployment)
+
+Note: A new Chrome profile has no browsing history, so reCAPTCHA v3 checks may fail more often at first. A few test runs before relying on it can help.
+
 ## Troubleshooting
 
 ### Common Issues
@@ -453,6 +492,7 @@ To verify the deployment:
 - Ensure the computer is on and awake, or that **Wake the computer to run this task** is ticked
 - Check **Allow wake timers** is enabled in Windows power options
 - Some laptops do not wake from sleep with the lid closed; keep the laptop plugged in and awake overnight
+- If the task runs an hour early or late after daylight saving changes, untick **Synchronize across time zones** on the task's trigger
 
 **Issue: "wait time exceeds 121 seconds"**
 
@@ -461,8 +501,7 @@ To verify the deployment:
 
 **Issue: No output in `logs/run.log`**
 
-- Ensure the `logs/` directory exists
-- Verify the virtual environment exists at `venv/`
+- Verify the virtual environment exists at `venv/` (or, if packaged, that `court-booker.exe` is in the same folder as `run_booker.bat`)
 
 ## Limitations
 
