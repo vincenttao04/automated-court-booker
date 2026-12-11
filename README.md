@@ -443,7 +443,9 @@ Each build replaces the existing `build/` and `dist/` directories. Rebuild and r
 
 #### Setting Up the Other Computer
 
-1. Unzip `court-booker.zip` (e.g. to `C:\court-booker\`)
+1. Unzip `court-booker.zip` to a folder in the user's own folder (e.g. `C:\Users\<name>\court-booker\`)
+   - Avoid `C:\Program Files`, as the app writes logs and the Chrome profile to its own folder, which needs administrator rights there
+   - Avoid OneDrive-synced folders (such as Desktop or Documents), as syncing the Chrome profile while in use can lock or corrupt it
 2. Copy `.env.example` to `.env` and add the account credentials
 3. Set `CHROME_PROFILE_PATH` in `.env` to either:
    - a copy of that computer's own Chrome profile (copied while Chrome is closed), or
