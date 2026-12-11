@@ -448,8 +448,36 @@ Each build replaces the existing `build/` and `dist/` directories. Rebuild and r
    - Avoid OneDrive-synced folders (such as Desktop or Documents), as syncing the Chrome profile while in use can lock or corrupt it
 2. Copy `.env.example` to `.env` and add the account credentials
 3. Set `CHROME_PROFILE_PATH` in `.env` to either:
-   - a copy of that computer's own Chrome profile (copied while Chrome is closed), or
+   - a copy of that computer's own Chrome profile (recommended, see below), or
    - a new folder (e.g. `"chrome_profile"`), created on the first run
+
+   To copy the Chrome profile, fully close Chrome, then run the following in PowerShell. Replace `$chromeProfile` with the profile to copy (shown as the last part of **Profile Path** at `chrome://version`, e.g. `Default` or `Profile 1`) and `$dst` with the app folder's `chrome_profile` path:
+
+   ```powershell
+   # Should print nothing; if it lists processes, Chrome is still running
+   Get-Process chrome -ErrorAction SilentlyContinue
+
+   $src = "$env:LOCALAPPDATA\Google\Chrome\User Data"
+   $chromeProfile = "Default" # or another profile
+   $dst = "C:\Users\<name>\court-booker\chrome_profile"
+
+   # Remove any previous copy
+   Remove-Item "$dst\Default" -Recurse -Force -ErrorAction SilentlyContinue
+   Remove-Item "$dst\Local State" -Force -ErrorAction SilentlyContinue
+
+   # Copy the profile, and Local State (holds the key needed to read the profile's cookies)
+   New-Item -ItemType Directory "$dst\Default" -Force | Out-Null
+   Copy-Item "$src\$chromeProfile\*" "$dst\Default" -Recurse -Force
+   Copy-Item "$src\Local State" "$dst\Local State" -Force
+
+   # Each should print True
+   Test-Path "$dst\Default\Network\Cookies"
+   Test-Path "$dst\Default\Preferences"
+   Test-Path "$dst\Default\History"
+   Test-Path "$dst\Local State"
+   ```
+
+   Then set `CHROME_PROFILE_PATH` in `.env` to the `$dst` path (the path to the `chrome_profile` folder). Run the same commands again to refresh the copy later.
 4. Right-click `install-task.ps1` → **Run with PowerShell** to create the task (daily at 23:58, wakes the computer, allowed on battery)
 5. Verify the deployment using Option 2 from [3. Verifying the Deployment](#3-verifying-the-deployment)
 
