@@ -214,7 +214,7 @@ async def _playwright_book_court(
             "PLAYWRIGHT BOOK COURT FAILED: missing env variable(s) - BOOKING_API, PAYMENT_API, SCHEDULE_URL and/or CHROME_PROFILE_PATH"
         )
 
-    # Hold off loading so the page and minted reCAPTCHA token stay fresh
+    # Hold off loading so the page is fresh when the booking window opens
     if target is not None:
         await sleep_until(target - timedelta(seconds=PREWARM_LEAD_SECONDS))
 

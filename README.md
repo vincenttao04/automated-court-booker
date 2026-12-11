@@ -1,8 +1,8 @@
 # Automated Court Booker
 
-A Python automation project that books courts at Badminton North Harbour facilities in Auckland, New Zealand. It searches for the longest contiguous available time slots that match user-defined preferences and completes the full booking and payment process end-to-end.
+A Python automation project that books courts at Badminton North Harbour facilities in Auckland, New Zealand. It searches for the earliest or longest contiguous available time slots that match user-defined preferences and completes the full booking and payment process end-to-end.
 
-_README last updated on April 24th, 2026 (v1.0.0)_
+_README last updated on December 11th, 2026
 
 ## Table of Contents
 
@@ -20,7 +20,7 @@ _README last updated on April 24th, 2026 (v1.0.0)_
 - [How It Works](#how-it-works)
   - [Booking Algorithm](#booking-algorithm)
   - [Local Execution Flow](#local-execution-flow)
-  - [AWS Lambda Execution Flow](#aws-lambda-execution-flow)
+  - [Windows Task Scheduler Execution Flow](#windows-task-scheduler-execution-flow)
 - [Project Structure](#project-structure)
 - [Getting Started](#getting-started)
   - [Prerequisites](#prerequisites)
@@ -29,20 +29,14 @@ _README last updated on April 24th, 2026 (v1.0.0)_
   - [config.json Options](#configjson-options)
   - [Environment Variables](#environment-variables)
 - [Testing](#testing)
-- [AWS Deployment - Lambda \& EventBridge](#aws-deployment---lambda--eventbridge)
-  - [1. Packaging the Lambda Application](#1-packaging-the-lambda-application)
-    - [Build the deployment package](#build-the-deployment-package)
-    - [What the scripts do](#what-the-scripts-do)
-  - [2. Uploading to AWS Lambda](#2-uploading-to-aws-lambda)
-  - [3a. Environment Variables](#3a-environment-variables)
-  - [3b. S3 Configuration Storage](#3b-s3-configuration-storage)
-  - [4. Scheduling the Lambda Execution](#4-scheduling-the-lambda-execution)
-    - [Scheduler Configuration](#scheduler-configuration)
-  - [5. Verifying the Deployment](#5-verifying-the-deployment)
-  - [6. Cost and Free Tier Usage](#6-cost-and-free-tier-usage)
+- [Windows Task Scheduler Deployment](#windows-task-scheduler-deployment)
+  - [1. Batch Script](#1-batch-script)
+  - [2. Scheduling the Task](#2-scheduling-the-task)
+    - [Task Configuration](#task-configuration)
+  - [3. Verifying the Deployment](#3-verifying-the-deployment)
 - [Troubleshooting](#troubleshooting)
   - [Common Issues](#common-issues)
-  - [AWS Deployment](#aws-deployment)
+  - [Task Scheduler](#task-scheduler)
 - [Limitations](#limitations)
 - [Future Improvements](#future-improvements)
 - [License](#license)
@@ -53,13 +47,14 @@ _README last updated on April 24th, 2026 (v1.0.0)_
 ## Features
 
 - **Smart Scheduling**: Books courts up to three weeks in advance based on a configurable weekly schedule and user preferences
-- **Intelligent Slot Detection**: Automatically finds the longest contiguous available time slot within user-defined start and end times, making multiple sequential bookings if required
+- **Intelligent Slot Detection**: Automatically finds the earliest or longest contiguous available time slot within user-defined start and end times, making multiple sequential bookings if required
 - **Multi-Location Support**: Supports booking at both Bond Crescent and Corinthian Drive facilities
 - **Flexible Time Preferences**: Define custom start and end time constraints for each day of the week
 - **Automated Payment**: Completes court payments automatically using account credit
-- **Deployment Ready**: Structured for deployment on AWS Lambda and Amazon EventBridge for autonomous, unattended execution
+- **Automatic Retries**: Retries with the next available court if a booking fails, stopping after two failures in a row
+- **Deployment Ready**: Structured for deployment on Windows Task Scheduler for autonomous, unattended execution
 - **Credit Balance Tracking**: Retrieves and reports account credit balance before and after bookings
-- **Comprehensive Testing**: Includes a pytest test suite covering core booking and user logic
+- **Comprehensive Testing**: Includes a pytest test suite covering core booking, scheduling, browser and user logic
 
 ## Tech Stack
 
@@ -70,9 +65,8 @@ _README last updated on April 24th, 2026 (v1.0.0)_
 ### Key Libraries
 
 - **requests** — Handles HTTP communication with the booking system APIs
-- **boto3** — AWS SDK for Python; used to fetch `config.json` from S3
+- **playwright** — Automates a real Chrome browser for login, booking and payment; uses a persistent Chrome profile to pass reCAPTCHA v3 checks
 - **python-dotenv** — Manages environment variables for credentials and configuration
-- **PyYAML** — Loads and parses booking preferences from `config.yaml` (no longer in use, replaced by `config.json`)
 
 ### Time & Date Handling
 
@@ -80,18 +74,17 @@ _README last updated on April 24th, 2026 (v1.0.0)_
 
 ### Testing Framework
 
-- **pytest** — Test framework used for validating booking and user logic
+- **pytest** — Test framework used for validating booking, scheduling, browser and user logic
 
 ### Configuration Tools
 
-- **JSON** & YAML — Human-readable configuration for schedules, locations, and preferences
-- **AWS S3** — Remote config storage; allows preferences to be updated without redeployment
+- **JSON** — Human-readable configuration for schedules, locations, and preferences
 - **Environment Variables** — Secure handling of credentials and deployment settings
 
 ### Deployment
 
-- **AWS Lambda & Amazon EventBridge** — Serverless execution for autonomous, scheduled bookings
-- **ZIP-based deployment** — Lightweight packaging for Lambda compatibility
+- **Windows Task Scheduler** — Local scheduled execution for autonomous, unattended bookings
+- **Batch script (`run_booker.bat`)** — Runs the application from the virtual environment and logs output to `logs/run.log`
 
 ### Development & Tooling
 
@@ -109,37 +102,36 @@ _README last updated on April 24th, 2026 (v1.0.0)_
 The project uses a sliding-window-style approach to find optimal court slots:
 
 - Scans all courts within the configured time range
-- Identifies the longest contiguous sequence of available time slots
+- Identifies the earliest (default) or longest contiguous sequence of available time slots, based on the day's priority
 - Books the entire sequence in a single booking transaction
-- Continues searching for and booking additional suitable slots if available
+- Continues searching for and booking additional suitable slots if available (only one court can be booked per hour)
+- Retries with the next available court if a booking fails, stopping after two failures in a row
 - Stops once no further qualifying slots are found
 
 ### Local Execution Flow
 
 1. **Date Calculation**: Determines the booking date up to three weeks in advance using the Pacific/Auckland timezone
-2. **Config Loading**: Loads booking criteria from `config.json` locally, or fetches it from AWS S3 if `S3_BUCKET` and `S3_KEY` environment variables are set
+2. **Config Loading**: Loads booking criteria from the local `config.json`
 3. **Schedule Check**: Checks whether booking criteria is set for the calculated day of the week
 4. **Public Schedule Fetch**: Retrieves the day-specific court schedule using an unauthenticated session to check for court availability before logging in
-5. **Court Selection**: Identifies the longest contiguous available time slot within user-defined start and end times ([Booking Algorithm](#booking-algorithm))
-6. **Authentication**: Logs in and establishes an authenticated session
-7. **Timing Check**: Waits until the booking window opens to the public before carrying on; if deployed, the application exits early if the wait time exceeds 61 seconds
-8. **Book Courts**: Books the pre-identified longest contiguous courts
+5. **Court Selection**: Identifies the earliest or longest contiguous available time slot within user-defined start and end times ([Booking Algorithm](#booking-algorithm))
+6. **Authentication**: Logs in through a Chrome browser (Playwright) and establishes an authenticated session
+7. **Timing Check**: Waits until the booking window opens to the public before carrying on; the application exits early if the wait time exceeds 121 seconds
+8. **Book Courts**: Loads the booking page shortly before the booking window opens, then books the pre-identified courts as soon as it opens
 9. **Payment**: Automatically completes payment using account credit
-10. **Booking Loop**: Repeats court schedule fetching (4), slot selection (5), booking (8), and payment (9) until no suitable courts remain
+10. **Booking Loop**: Repeats court schedule fetching (4), slot selection (5), booking (8), and payment (9) until no suitable courts remain, retrying with the next available court if a booking fails
 11. **Confirmation**: Displays the updated account credit balance
-12. **Cleanup**: Logs out and closes the session
+12. **Cleanup**: Logs out and closes the session and browser
 
-### AWS Lambda Execution Flow
+### Windows Task Scheduler Execution Flow
 
-When deployed to AWS Lambda, the execution follows this automated workflow:
+When deployed with Windows Task Scheduler, the execution follows this automated workflow:
 
-1. **EventBridge Scheduler Trigger**: Amazon EventBridge triggers the Lambda function at the designated time (e.g., 23:59 NZ time)
-2. **Lambda Invocation**: With the codebase uploaded to AWS Lambda, Lambda starts the function
-3. **Environment Setup**: Lambda initialises the Python runtime and loads environment variables
-4. **Handler Execution**: The `handler.lambda_handler` function is called, which invokes `main()`
-5. **Main Function Runs**: Executes the complete booking workflow (steps 1-11 from [Local Execution Flow](#local-execution-flow))
-6. **Function Termination**: Lambda function completes and returns status code
-7. **Logs Saved**: Execution logs are automatically saved to CloudWatch Logs for monitoring
+1. **Task Scheduler Trigger**: Windows Task Scheduler starts the task at the designated time (e.g., 23:58 NZ time)
+2. **Batch Script**: The task runs `run_booker.bat`, which switches to the project directory
+3. **Environment Setup**: The script runs the project's virtual environment Python, and the application loads environment variables from `.env`
+4. **Main Function Runs**: Executes the complete booking workflow (steps 1-12 from [Local Execution Flow](#local-execution-flow))
+5. **Logs Saved**: Execution output is timestamped and appended to `logs/run.log` for monitoring
 
 This automated process runs once per day without any manual intervention.
 
@@ -148,29 +140,36 @@ This automated process runs once per day without any manual intervention.
 ```
 automated-court-booker/
 ├── app/
-│   ├── booking.py           # Court availability, optimisation, booking, and payment logic
-│   ├── config_loader.py     # JSON config loader (local file or remote S3 via boto3)
-│   ├── constants.py         # Shared constants (timezone, defaults, location IDs)
-│   ├── models.py            # BookingCriteria dataclass
-│   ├── scheduler.py         # Timing logic and booking criteria resolution
-│   ├── user.py              # Authentication and user session logic
+│   ├── booking.py            # Court availability, optimisation, booking, and payment logic
+│   ├── browser.py            # Playwright browser automation for login, booking, and payment
+│   ├── config_loader.py      # JSON config loader (local file)
+│   ├── constants.py          # Shared constants (timezone, timing, defaults, location IDs)
+│   ├── models.py             # BookingCriteria and BookingInformation dataclasses
+│   ├── scheduler.py          # Timing logic and booking criteria resolution
+│   ├── user.py               # Authentication and user session logic
+│   ├── utils.py              # API response status checks
 │   └── __init__.py
 │
 ├── tests/
-│   ├── test_booking.py      # Booking logic tests
-│   ├── test_user.py         # User logic tests
+│   ├── conftest.py           # Shared test helpers
+│   ├── test_booking.py       # Booking logic tests
+│   ├── test_browser.py       # Browser booking and payment flow tests
+│   ├── test_config_loader.py # Config loader tests
+│   ├── test_scheduler.py     # Timing and booking criteria tests
+│   ├── test_user.py          # User logic tests
+│   ├── test_utils.py         # Utility tests
 │   └── __init__.py
 │
-├── build-lambda.ps1         # PowerShell script to build the Lambda deployment package
-├── build-lambda.sh          # Bash script to build the Lambda deployment package
-├── config.json              # Booking preferences (local development fallback)
-├── handler.py               # AWS Lambda entry point
-├── main.py                  # Main application entry point
-├── requirements.txt         # Production / AWS Lambda dependencies
-├── requirements-dev.txt     # Development & testing dependencies
-├── .env.example             # Environment variables template
+├── chrome_profile/           # Chrome profile used by Playwright (not committed)
+├── logs/                     # Windows Task Scheduler run logs (not committed)
+├── config.json               # Booking preferences
+├── main.py                   # Main application entry point
+├── pytest.ini                # Pytest configuration
+├── requirements.txt          # Production dependencies
+├── requirements-dev.txt      # Development & testing dependencies
+├── run_booker.bat            # Batch script run by Windows Task Scheduler
+├── .env.example              # Environment variables template
 ├── .gitignore
-├── LICENSE
 └── README.md
 ```
 
@@ -180,10 +179,11 @@ automated-court-booker/
 
 - Python 3.14 or higher
 - pip package manager
+- Google Chrome (used by Playwright)
 - Valid Badminton North Harbour account credentials
 - Recommended VS Code extensions:
   - Python
-  - Black Formatter
+  - Ruff
 
 ### Local Development Setup
 
@@ -216,7 +216,7 @@ automated-court-booker/
    # For local development (includes pytest)
    pip install -r requirements-dev.txt
 
-   # For production deployment (AWS Lambda)
+   # For production deployment (Windows Task Scheduler)
    pip install -r requirements.txt
    ```
 
@@ -237,9 +237,8 @@ automated-court-booker/
 
    ## API Endpoints (already configured)
 
-   ## Optional: Remote config (for AWS Lambda deployment)
-   S3_BUCKET = ""
-   S3_KEY = ""
+   ## Chrome Profile
+   CHROME_PROFILE_PATH="path/to/chrome_profile"
    ```
 
 5. **Configure booking preferences**
@@ -282,6 +281,7 @@ automated-court-booker/
 | `schedule.<day>.start`    | string    | Preferred start time (24-hour format: "HH:MM")  | No       |
 | `schedule.<day>.end`      | string    | Preferred end time (24-hour format: "HH:MM")    | No       |
 | `schedule.<day>.location` | string    | Location override for specific day              | No       |
+| `schedule.<day>.priority` | string    | Slot priority: `"earliest"` or `"longest"`      | No       |
 
 **Time Format Notes:**
 
@@ -290,6 +290,7 @@ automated-court-booker/
 - If `start` is omitted, defaults to `"06:00"`
 - If `end` is omitted, defaults to `"23:00"`
 - If location is omitted, defaults to `"bond_crescent"`
+- If priority is omitted, defaults to `"earliest"`
 - If a day is set to `null`, no booking attempt is made
 
 ### Environment Variables
@@ -298,8 +299,7 @@ See `.env.example` for all required variables. Key variables:
 
 - `USER_NUMBER`: Your Badminton North Harbour account user number
 - `USER_PASSWORD`: Your Badminton North Harbour account user password
-- `S3_BUCKET`: (Optional) S3 bucket name where `config.json` is stored
-- `S3_KEY`: (Optional) S3 object key for the config file (e.g. `config.json`)
+- `CHROME_PROFILE_PATH`: Folder for the Chrome profile Playwright uses to log in and book (created on first run if it does not exist)
 
 ## Testing
 
@@ -316,182 +316,58 @@ python -m pytest -v -s
 python -m pytest tests/test_booking.py -v
 ```
 
-## AWS Deployment - Lambda & EventBridge
+## Windows Task Scheduler Deployment
 
-This project is deployed as a scheduled AWS Lambda function that runs automatically using Amazon EventBridge Scheduler. The deployment uses a ZIP-based Lambda package built locally and uploaded to AWS.
+This project is deployed as a scheduled Windows Task Scheduler task that runs automatically on a local Windows machine. The deployment uses a batch script to run the application from the project's virtual environment.
 
-### 1. Packaging the Lambda Application
+AWS Lambda is no longer used, as the booking system's reCAPTCHA v3 checks fail from AWS servers. Running locally with a real Chrome profile passes these checks.
 
-AWS Lambda runs on a Linux environment, so the deployment ZIP must be created with proper structure. Two build scripts are provided to create the Lambda deployment package (`build-lambda.sh`, `build-lambda.ps1`) - choose the one that matches your environment.
+### 1. Batch Script
 
-#### Build the deployment package
+`run_booker.bat` is provided to run the application from Windows Task Scheduler. It:
 
-**Option A: Using Bash - `build-lambda.sh`**
+1. Switches to the project directory
+2. Runs `main.py` using the virtual environment's Python (`venv\Scripts\python.exe`)
+3. Appends all output to `logs/run.log`
 
-**Requirements:**
+Ensure the virtual environment is set up and the `logs/` directory exists before scheduling the task.
 
-- Python + pip available on PATH
-- `zip` command installed
-- Bash shell (Git Bash on Windows, native on macOS/Linux)
+### 2. Scheduling the Task
 
-From the project root:
+The batch script is triggered automatically using **Windows Task Scheduler**.
 
-```bash
-# Make script executable (one-time, macOS/Linux only)
-chmod +x build-lambda.sh
+#### Task Configuration
 
-# Run the build script
-./build-lambda.sh
-```
+1. Open **Task Scheduler → Create Task**
+2. Configure the task:
+   - **Name**: `automated-court-booker` (or your preferred name)
+   - **Trigger**: Daily at 23:58
+   - **Action**: Start a program → `run_booker.bat` in the project root
+   - **Conditions**: Tick **Wake the computer to run this task**; untick **Start the task only if the computer is on AC power** if it may run on battery
 
-**Option B: Using PowerShell - `build-lambda.ps1`**
+   Note: Windows Task Scheduler may start the task late if the computer is asleep or busy. For this reason, the task is set to 23:58 instead of 00:00. The application includes timing logic (`resolve_target`) that waits until the target booking time before booking. If the wait exceeds 121 seconds, the application exits early.
 
-**Requirements:**
+3. **Click OK** to create the task
 
-- Python + pip available on PATH
-- PowerShell 5.1+ (Windows) or PowerShell 7+ (pwsh on any platform)
+This configuration triggers the application once per day just before midnight (local time).
 
-From the project root:
-
-```powershell
-# Windows PowerShell 5.1
-powershell -ExecutionPolicy Bypass -File build-lambda.ps1
-
-# OR PowerShell 7+ (pwsh) - Windows
-pwsh build-lambda.ps1
-
-# OR PowerShell 7+ (pwsh) - macOS/Linux
-chmod +x build-lambda.ps1  # Make script executable (one-time only)
-./build-lambda.ps1
-```
-
-#### What the scripts do
-
-Both scripts perform the same operations:
-
-1. Clean old artifacts (removes existing `package/` directory and `lambda.zip`)
-2. Create a fresh `package/` directory
-3. Install Python dependencies from `requirements.txt` into `package/`
-4. Copy project files (`app/`, `main.py`, `handler.py`, `config.yaml`, `config.json`) to `package/`
-5. Remove `__pycache__` folders and `bin/` directory (reduces ZIP size)
-6. Create `lambda.zip` with the packaged application
-
-After running either script, `lambda.zip` will be created in the project root and is ready to upload to AWS Lambda.
-
-### 2. Uploading to AWS Lambda
-
-1. **Create a new AWS Lambda function**
-2. **Choose the following settings:**
-   - Runtime: Python 3.14 or higher
-   - Architecture: `arm64`
-3. **Upload the generated `lambda.zip`**
-4. **Set the handler:**
-   ```
-   handler.lambda_handler
-   ```
-5. **Configure resources:**
-   - Memory: 512 MB
-   - Timeout: 30–60 seconds
-
-This project uses ZIP-based deployment. Inline code edits in the AWS console may not save and deploy correctly.
-
-### 3a. Environment Variables
-
-In production, the Lambda function does not use the `.env` file. The `.env` file is used only for local development. All secrets and endpoints must be provided via AWS Lambda Environment Variables.
-
-Configure the following environment variables in:
-
-```
-Lambda → Configuration → Environment variables
-```
-
-**Required variables:**
-Do not include quotes or comments in AWS environment variable values.
-
-```
-USER_NUMBER
-USER_PASSWORD
-LOGIN_URL
-LOGOUT_URL
-USER_DATA
-COURT_SCHEDULE
-BOOKING_URL
-PAYMENT_URL
-```
-
-**Optional variables:**
-
-```
-S3_BUCKET  # S3 bucket name containing config.json
-S3_KEY     # S3 object key for the config file (e.g. config.json)
-```
-
-### 3b. S3 Configuration Storage
-
-Configuration is stored in an AWS S3 bucket, allowing preferences to be updated without redeploying the Lambda function. On each invocation, Lambda fetches the latest `config.json` directly from S3. If the fetch fails, it falls back to the bundled local `config.json`.
-
-**To update preferences, using guest access:**
-
-A restricted IAM user (`court-guest`) exists with scoped permissions to read and overwrite `config.json` in this bucket only. This allows a non-technical user to update booking preferences via the AWS Console without access to any other AWS resources.
-
-IAM permissions granted to `court-guest`:
-
-- `s3:ListAllMyBuckets` — allows navigating to the S3 console
-- `s3:ListBucket` — allows viewing the contents of the config bucket
-- `s3:GetObject` — allows downloading `config.json`
-- `s3:PutObject` — allows uploading/replacing `config.json`
-
-### 4. Scheduling the Lambda Execution
-
-The Lambda function is triggered automatically using **Amazon EventBridge Scheduler**.
-
-#### Scheduler Configuration
-
-1. Navigate to **Amazon EventBridge → Schedules**
-2. Click **Create schedule**
-3. Configure the schedule:
-   - **Schedule name**: `automated-court-booker` (or your preferred name)
-   - **Schedule type**: Recurring schedule
-   - **Cron expression:**
-     ```
-     cron(59 23 * * ? *)
-     ```
-     _(Runs once per day at 23:59)_
-   - **Time zone**: Select your local time zone (e.g., `Pacific/Auckland` for New Zealand)
-   - **Flexible time window**: Disabled
-
-   Note: Amazon EventBridge cannot guarantee execution exactly at the start of a minute and may trigger with a small delay. For this reason, the schedule is set to 23:59 instead of 00:00. The Lambda function includes timing logic (`is_near_target`) that waits until the target booking time before executing the core booking logic. If the wait exceeds 61 seconds, the function exits early.
-
-4. **Select target:**
-   - **Target API**: AWS Lambda Invoke
-   - **Lambda function**: Select the deployed AWS Lambda function
-   - **Input**: Empty JSON object `{}`
-
-5. **Review and create**
-
-This configuration triggers the Lambda once per day at midnight (local time). Daylight saving time is handled automatically by EventBridge.
-
-### 5. Verifying the Deployment
+### 3. Verifying the Deployment
 
 To verify the deployment:
 
-**Option 1: Create a test schedule**
+**Option 1: Create a test trigger**
 
-1. Create a temporary one-time schedule in EventBridge
-2. Set it to trigger within a few minutes
-3. Monitor CloudWatch Logs for execution
+1. Temporarily set `TARGET_TIME` in `app/constants.py` to a few minutes ahead
+2. Add a one-time trigger to the task, set to start about two minutes before that time
+3. Monitor `logs/run.log` for execution
+4. Restore `TARGET_TIME` to `"00:00:00"` afterwards
 
-**Option 2: Use Lambda Test feature**
+**Option 2: Run the batch script manually**
 
-1. Navigate to your Lambda function in the AWS Console
-2. Go to the **Test** tab
-3. Create a new test event with an empty payload:
-   ```json
-   {}
-   ```
-4. Click **Test**
+1. Double-click `run_booker.bat` in the project root
+2. Outside the booking window, the run exits early with `wait time exceeds 121 seconds`, which still confirms the setup works
 
-**Check CloudWatch Logs** for:
+**Check `logs/run.log`** for:
 
 - Successful execution
 - Correct New Zealand timestamps
@@ -500,44 +376,43 @@ To verify the deployment:
 **Expected output on a booking day:**
 
 ```
-========== AUTOMATED COURT BOOKER ==========
+[2026-09-26 23:58:01.104] ======== AUTOMATED COURT BOOKER ========
 
-login successful: 123456
-credit_balance: 108
+[2026-09-26 23:58:01.105] loading config from local file
+[2026-09-26 23:58:05.412] fetch court schedule: bond_crescent, 2026-10-18, between 19:00 and 21:00
+[2026-09-26 23:58:05.413] identifying courts based on priority: earliest
+[2026-09-26 23:58:05.413] longest availability: 2 slots/hours
+[2026-09-26 23:58:05.413] court 3, between 19:00 and 21:00
 
-fetch court schedule: bond_crescent, 2025-02-19, between 19:00 and 21:00
-longest availability: 2 slots/hours
-court 3, between 19:00 and 21:00
+[2026-09-26 23:58:06.020] browser: warming up session
+[2026-09-26 23:58:09.231] browser: navigating to login page
+[2026-09-26 23:58:09.874] browser: entering credentials
+[2026-09-26 23:58:15.102] browser: submitting login
 
-(1) court payment successful - check email for confirmation/receipt
+[2026-09-26 23:58:18.330] login successful: 123456
+[2026-09-26 23:58:18.512] credit_balance: 108.00
 
-no available courts found
+[2026-09-26 23:58:18.513] time until target: 0:01:41.487000
 
-credit_balance: 66
-logout successful: 123456
+[2026-09-26 23:59:52.001] browser: loading booking page
+[2026-09-26 23:59:53.614] browser: ready with 6.3857s to spare
+[2026-09-27 00:00:00.001] browser: creating booking
+[2026-09-27 00:00:03.208] browser: proceeding to payment
+[2026-09-27 00:00:05.946] browser: payment url retrieved
 
-================= FINISH =================
+[2026-09-27 00:00:07.120] (1) court payment successful - check email for confirmation/receipt
+
+[2026-09-27 00:00:07.410] fetch court schedule: bond_crescent, 2026-10-18, between 19:00 and 21:00
+[2026-09-27 00:00:07.411] identifying courts based on priority: earliest
+[2026-09-27 00:00:07.411] no available courts found
+
+[2026-09-27 00:00:07.602] credit_balance: 54.00
+
+[2026-09-27 00:00:07.603] waiting 10 seconds before logging out...
+[2026-09-27 00:00:17.811] logout successful: 123456
+
+[2026-09-27 00:00:17.812] ================ FINISH ================
 ```
-
-### 6. Cost and Free Tier Usage
-
-This project runs well within AWS free tier limits:
-
-- **AWS Lambda**: 1 invocation per day
-- **EventBridge Scheduler**: 1 scheduled trigger per day
-- **Execution time**: ~1–3 seconds per run
-- **CloudWatch Logs**: Minimal log storage
-
-**Monthly estimates (assuming 1 execution per day):**
-
-- Lambda invocations: ~30/month (Free tier: 1M requests/month)
-- Compute time: ~90 seconds/month (Free tier: 400,000 GB-seconds/month)
-- EventBridge rules: 1 rule (Free tier: Always free for rules)
-- S3 storage: < 1 MB (Free tier: 5 GB/month)
-- S3 GET requests: ~30/month (Free tier: 20,000/month)
-- S3 PUT requests: occasional/month (Free tier: 2,000/month)
-
-Under normal usage, the deployment should incur no AWS charges and stay well within the free tier.
 
 ## Troubleshooting
 
@@ -565,35 +440,36 @@ Under normal usage, the deployment should incur no AWS charges and stay well wit
 - Insufficient credit balance
 - Payment processing error (check email for details)
 
-### AWS Deployment
+**"Security verification failed"**
 
-**Issue: "No module named 'app'" error**
+- The booking system's reCAPTCHA v3 check rejected the request
+- Ensure `CHROME_PROFILE_PATH` points to the same Chrome profile on every run
+- Failed bookings are retried automatically; failed logins can be retried on the next run
 
-- Ensure `lambda.zip` was created using the custom PowerShell or GitBash scripts provided (`build-lambda.ps1`, `build-lambda.sh`)
-- Verify the ZIP contains the `app/` directory at the root level
+### Task Scheduler
 
-**Issue: Environment variables not working**
+**Issue: Task not running at 23:58**
 
-- Check for quotes or extra whitespace in values
-- Ensure variable names match exactly (case-sensitive)
+- Ensure the computer is on and awake, or that **Wake the computer to run this task** is ticked
+- Check **Allow wake timers** is enabled in Windows power options
+- Some laptops do not wake from sleep with the lid closed; keep the laptop plugged in and awake overnight
 
-**Issue: Scheduler not triggering**
+**Issue: "wait time exceeds 121 seconds"**
 
-- Verify the EventBridge schedule is in "Enabled" state
-- Check the time zone matches your location
-- Review EventBridge execution history
+- The task started too late (e.g. the computer was asleep), so the application exited early
+- Check the task's last run time in Task Scheduler
 
-**Issue: Timeout errors**
+**Issue: No output in `logs/run.log`**
 
-- Increase Lambda timeout to 60 seconds
-- Check internet connectivity from Lambda VPC (if using VPC)
-- Verify API endpoints are accessible from AWS region
+- Ensure the `logs/` directory exists
+- Verify the virtual environment exists at `venv/`
 
 ## Limitations
 
 - **Booking window constraints**: The application can only book courts within the venue's allowed advance booking window (up to three weeks ahead). This is an external limitation.
 - **Sequential execution**: Court availability is checked and booked sequentially to avoid double bookings. The application does not perform parallel booking attempts.
-- **No retry or backoff logic**: If a booking, availability fetch, or payment step fails, the process exits without automatic retries.
+- **Limited retry logic**: If a booking fails before it is created, the application retries with the next available court, stopping after two failures in a row. Other failures (such as availability fetch or payment errors) end the run without retries.
+- **Requires a running machine**: The computer must be on and awake shortly before midnight for bookings to run. This is a limitation of local deployment.
 - **Dependency on external system availability**: Successful booking depends on the stability and responsiveness of the Badminton North Harbour booking system. This is an external limitation.
 - **Limited error recovery**: Partial failures (such as payment issues after booking) may require manual review via the confirmation email.
 
@@ -601,8 +477,7 @@ Under normal usage, the deployment should incur no AWS charges and stay well wit
 
 1. **Web dashboard**: Create a UI for managing preferences and viewing booking history
 2. **Better error handling**: More granular error messages and retry logic (proper Exception handling)
-3. **Automatic pipeline deployment**: Updates pushed to the repository's main branch are automatically deployed to AWS Lambda
-4. Add output screenshots for each scenario (no credit, no courts, successful booking)
+3. Add output screenshots for each scenario (no credit, no courts, successful booking)
 
 ## License
 
