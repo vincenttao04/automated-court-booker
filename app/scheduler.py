@@ -4,17 +4,17 @@ from datetime import datetime, timedelta
 # Local Application Imports
 from app.config_loader import load_config
 from app.constants import (
+    DAYS_IN_ADVANCE,
     DEFAULT_END,
     DEFAULT_LOCATION,
     DEFAULT_PRIORITY,
     DEFAULT_START,
-    Location,
+    MAX_WAIT_SECONDS,
     NZ_TZ,
-    Priority,
     TARGET_TIME,
     WEEKS_IN_ADVANCE,
-    DAYS_IN_ADVANCE,
-    MAX_WAIT_SECONDS,
+    Location,
+    Priority,
 )
 from app.models import BookingCriteria
 
@@ -43,7 +43,7 @@ def resolve_target() -> datetime | None:
         print(f"[error] wait time exceeds {MAX_WAIT_SECONDS} seconds\n")
         return None
 
-    print("time until target:", str(wait_time))
+    print("time until target:", str(wait_time), "\n")
     return run_at
 
 
@@ -54,7 +54,7 @@ def fetch_criteria() -> BookingCriteria | None:
     if schedule is None:
         raise RuntimeError("LOAD CONFIG FAILED: missing 'schedule' key in config")
 
-    # Fetch user's booking preferences, add 1 day buffer
+    # Fetch user's booking preferences for the date being booked
     now = datetime.now(NZ_TZ)
     day = (
         (now + timedelta(weeks=WEEKS_IN_ADVANCE, days=DAYS_IN_ADVANCE))

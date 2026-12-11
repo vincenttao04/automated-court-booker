@@ -1,19 +1,18 @@
 # Standard Library
 import os
 import time
-from datetime import datetime
 
 # Third-Party Libraries
-from dotenv import load_dotenv
 import requests
+from dotenv import load_dotenv
+from playwright.async_api import Error as PlaywrightError
 from requests.adapters import HTTPAdapter
 
 # Local Application Imports
 from app.browser import browser_login, get_user_agent
 from app.utils import check_status
 
-if not os.getenv("AWS_LAMBDA_FUNCTION_NAME"):
-    load_dotenv()
+load_dotenv()
 
 
 def create_session():
@@ -60,8 +59,7 @@ def fetch_user_detail(session: requests.Session, field: str) -> None:
     # Check if fetch user detail was successful
     check_status(data, "FETCH USER DETAIL")
 
-    print(f"{field}: {data['data'].get(field)}")
-    return
+    print(f"{field}: {data['data'].get(field)}\n")
 
 
 def login() -> requests.Session:
@@ -81,9 +79,9 @@ def login() -> requests.Session:
         try:
             data = browser_login(user_number, user_password)
             break
-        except Exception as e:
+        except (RuntimeError, ValueError, PlaywrightError) as e:
             print(f"login attempt {attempt} failed: {e}")
-            print("")
+            print()
             if attempt == 2:
                 raise RuntimeError(f"LOGIN FAILED after 2 attempts: {e}")
 
@@ -99,7 +97,6 @@ def login() -> requests.Session:
 
     print(f"login successful: {user_number}")
     fetch_user_detail(session, "credit_balance")
-    print("")
 
     return session
 
@@ -107,9 +104,8 @@ def login() -> requests.Session:
 def logout(session: requests.Session) -> None:
     fetch_user_detail(session, "credit_balance")
 
-    if not os.getenv("AWS_LAMBDA_FUNCTION_NAME"):
-        print("waiting 10 seconds before logging out...")
-        time.sleep(10)
+    print("waiting 10 seconds before logging out...")
+    time.sleep(10)
 
     # Fetch request payload
     url = os.getenv("LOGOUT_API")
@@ -130,4 +126,3 @@ def logout(session: requests.Session) -> None:
     check_status(data, "LOGOUT")
 
     print(f"logout successful: {os.getenv('USER_NUMBER')}\n")
-    return

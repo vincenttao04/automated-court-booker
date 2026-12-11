@@ -4,17 +4,16 @@ import re
 from datetime import datetime
 
 # Third-Party Libraries
-from dotenv import load_dotenv
 import requests
+from dotenv import load_dotenv
 
 # Local Application Imports
 from app.browser import browser_book_court
-from app.constants import Priority
+from app.constants import MAX_CONSECUTIVE_FAILURES, Priority
 from app.models import BookingCriteria, BookingInformation
-from app.utils import check_status
+from app.utils import BookingFailedError, check_status
 
-if not os.getenv("AWS_LAMBDA_FUNCTION_NAME"):
-    load_dotenv()
+load_dotenv()
 
 
 # Helper function: clean and filter court schedule data based on booking criteria
@@ -93,8 +92,13 @@ def get_court_schedule(
 def identify_earliest_courts(
     data: dict, date: str, price: int
 ) -> BookingInformation | None:
+    if not data:
+        return None
+    
     search_index = 0
-    max_slots = len(next(iter(data.values()))["timetable"])
+    # Every court has the same number of slots, so use the first one's timetable length
+    first_court = next(iter(data.values()))
+    max_slots = len(first_court["timetable"])
 
     while search_index < max_slots:
         found_available = False
@@ -127,12 +131,12 @@ def identify_earliest_courts(
         current_length = 0
         court_name = court_info["court"][
             "name"
-        ]  # note court_id and court_name mistmatch for corinthian_drive
+        ]  # note court_id and court_name mismatch for corinthian_drive
 
         start_time = timetable[search_index]["start_time"]
         end_time = start_time
 
-        # Count contiguous availability from the start of the timetable
+        # Count contiguous availability from the earliest available slot
         for slot in timetable[search_index:]:
             if slot["status"] != "Available":
                 break
@@ -169,7 +173,7 @@ def identify_longest_courts(
         current_start = ""
         court_name = court_info["court"][
             "name"
-        ]  # note court_id and court_name mistmatch for corinthian_drive
+        ]  # note court_id and court_name mismatch for corinthian_drive
 
         for slot in court_info["timetable"]:
             if slot["status"] == "Available":
@@ -212,9 +216,7 @@ PRIORITY_HANDLER = {
 
 def book_court(booking_info: BookingInformation, target: datetime | None) -> str:
     # Book court with browser automation
-    return browser_book_court(
-        booking_info, target
-    )  # returns user_id and booking_id as integers
+    return browser_book_court(booking_info, target)  # returns the signed payment URL
 
 
 def pay_court(session: requests.Session, signed_payment_url: str, count: int) -> None:
@@ -241,15 +243,28 @@ def book_all_available(
     target: datetime | None,
 ):
     count = 1
+    failures = 0
     while booking_info is not None:
         try:
-            signed_payment_url = book_court(booking_info, target)
-            pay_court(session, signed_payment_url, count)
+            try:
+                signed_payment_url = book_court(booking_info, target)
+            except BookingFailedError as e:
+                # No booking was created, so refetch the schedule and try the next court
+                failures += 1
+                print(f"Error: {e}")
+                if failures >= MAX_CONSECUTIVE_FAILURES:
+                    print(f"stopping after {failures} failed bookings in a row\n")
+                    break
+                print("retrying with the next available court\n")
+            else:
+                failures = 0
+                pay_court(session, signed_payment_url, count)
+                count += 1
+
             schedule = get_court_schedule(session, criteria)
             booking_info = identify_courts(schedule, criteria)
 
             target = None  # only first booking waits; later cycles fire immediately
-            count += 1
 
         except RuntimeError as e:
             print(f"Error: {e}")
