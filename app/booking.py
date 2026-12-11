@@ -92,11 +92,10 @@ def get_court_schedule(
 def identify_earliest_courts(
     data: dict, date: str, price: int
 ) -> BookingInformation | None:
-    search_index = 0
-
     if not data:
         return None
-
+    
+    search_index = 0
     # Every court has the same number of slots, so use the first one's timetable length
     first_court = next(iter(data.values()))
     max_slots = len(first_court["timetable"])

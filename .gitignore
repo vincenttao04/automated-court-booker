@@ -24,5 +24,9 @@ Thumbs.db
 # Chrome profile (contains real browsing data)
 chrome_profile/
 
+# Build output (build-exe.ps1)
+build/
+dist/
+
 # Personal Claude Code Settings
 .claude/settings.json
