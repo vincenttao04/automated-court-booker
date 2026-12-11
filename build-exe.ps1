@@ -25,7 +25,7 @@ Write-Host "Building court-booker.exe..."
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed" }
 
 Write-Host "Copying project files..."
-Copy-Item config.json, .env.example $app
+Copy-Item run_booker.bat, install-task.ps1, config.json, .env.example $app
 
 Write-Host "Creating court-booker.zip..."
 # Freshly built files can be briefly locked (e.g. by antivirus scans), so retry
